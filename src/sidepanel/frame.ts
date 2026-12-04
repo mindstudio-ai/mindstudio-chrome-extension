@@ -37,66 +37,83 @@ export class SidepanelFrame extends Frame {
   }
 
   private setupEventListeners(): void {
+    const frameSource = () => this.element.contentWindow;
+
     // Listen for view loaded event so we can sync auth
-    frame.listen('remote/loaded', async () => {
-      this.setLoaded(true);
-      // Send auth token if available
-      const token = await storage.get('AUTH_TOKEN');
+    frame.listen(
+      'remote/loaded',
+      async () => {
+        this.setLoaded(true);
+        // Send auth token if available
+        const token = await storage.get('AUTH_TOKEN');
 
-      frame.send(SidepanelFrame.ElementId.FRAME, 'auth/token_changed', {
-        authToken: token || '',
-      });
+        frame.send(SidepanelFrame.ElementId.FRAME, 'auth/token_changed', {
+          authToken: token || '',
+        });
 
-      // Request the current URL from the page on load so we can show suggested
-      // apps
-      chrome.tabs.query({ active: true, currentWindow: true }, async (tabs) => {
-        if (tabs.length > 0 && tabs[0].id) {
-          try {
-            await chrome.tabs.sendMessage(tabs[0].id, {
-              type: '@@mindstudio/remote/request_current_url',
-              _MindStudioEvent: '@@mindstudio/remote/request_current_url',
-            });
-          } catch {
-            //
-          }
-        }
-      });
-    });
+        // Request the current URL from the page on load so we can show suggested
+        // apps
+        chrome.tabs.query(
+          { active: true, currentWindow: true },
+          async (tabs) => {
+            if (tabs.length > 0 && tabs[0].id) {
+              try {
+                await chrome.tabs.sendMessage(tabs[0].id, {
+                  type: '@@mindstudio/remote/request_current_url',
+                  _MindStudioEvent: '@@mindstudio/remote/request_current_url',
+                });
+              } catch {
+                //
+              }
+            }
+          },
+        );
+      },
+      frameSource,
+    );
 
     // Because we need to get the launch variables from the page, we need to
     // ask the content script to get them for us and then send them back
-    frame.listen('remote/request_launch_variables', async () => {
-      console.info(
-        '[MindStudio][Sidepanel] Sidepanel frame requested launch variables for current page',
-      );
+    frame.listen(
+      'remote/request_launch_variables',
+      async () => {
+        console.info(
+          '[MindStudio][Sidepanel] Sidepanel frame requested launch variables for current page',
+        );
 
-      chrome.tabs.query({ active: true, currentWindow: true }, async (tabs) => {
-        if (tabs.length > 0 && tabs[0].id) {
-          console.info(
-            `[MindStudio][Sidepanel] Sending launch variable request to content script on tab: ${tabs[0].id}`,
-          );
-          try {
-            await chrome.tabs.sendMessage(tabs[0].id, {
-              type: '@@mindstudio/remote/request_launch_variables',
-              _MindStudioEvent: '@@mindstudio/remote/request_launch_variables',
-            });
-          } catch (err) {
-            console.info(
-              '[MindStudio][Sidepanel] Failed to get launch variables from tab, sending default',
-              err,
-            );
+        chrome.tabs.query(
+          { active: true, currentWindow: true },
+          async (tabs) => {
+            if (tabs.length > 0 && tabs[0].id) {
+              console.info(
+                `[MindStudio][Sidepanel] Sending launch variable request to content script on tab: ${tabs[0].id}`,
+              );
+              try {
+                await chrome.tabs.sendMessage(tabs[0].id, {
+                  type: '@@mindstudio/remote/request_launch_variables',
+                  _MindStudioEvent:
+                    '@@mindstudio/remote/request_launch_variables',
+                });
+              } catch (err) {
+                console.info(
+                  '[MindStudio][Sidepanel] Failed to get launch variables from tab, sending default',
+                  err,
+                );
 
-            frame.send(
-              SidepanelFrame.ElementId.FRAME,
-              'remote/resolved_launch_variables',
-              {
-                launchVariables: getEmptyLaunchVariables(),
-              },
-            );
-          }
-        }
-      });
-    });
+                frame.send(
+                  SidepanelFrame.ElementId.FRAME,
+                  'remote/resolved_launch_variables',
+                  {
+                    launchVariables: getEmptyLaunchVariables(),
+                  },
+                );
+              }
+            }
+          },
+        );
+      },
+      frameSource,
+    );
 
     runtime.listen('launcher/resolved_launch_variables', (payload) => {
       console.info(
@@ -159,39 +176,61 @@ export class SidepanelFrame extends Frame {
 
     // Listen for organization ID changes from the remote frame (the user
     // manually changing their organization from the menu)
-    frame.listen('auth/organization_id_changed', async (payload) => {
-      const { organizationId } = payload;
-      const currentOrganizationId = await storage.get('SELECTED_ORGANIZATION');
-      if (organizationId !== currentOrganizationId) {
-        await storage.set('SELECTED_ORGANIZATION', organizationId);
-      }
-    });
+    frame.listen(
+      'auth/organization_id_changed',
+      async (payload) => {
+        const { organizationId } = payload;
+        const currentOrganizationId = await storage.get(
+          'SELECTED_ORGANIZATION',
+        );
+        if (organizationId !== currentOrganizationId) {
+          await storage.set('SELECTED_ORGANIZATION', organizationId);
+        }
+      },
+      frameSource,
+    );
 
     // Handle extension settings
-    frame.listen('remote/request_settings', async () => {
-      const isDockHidden = await storage.get('LAUNCHER_HIDDEN');
-      const suggestedAppsHidden = await storage.get('SUGGESTED_APPS_HIDDEN');
-      frame.send(SidepanelFrame.ElementId.FRAME, 'remote/resolved_settings', {
-        showDock: !isDockHidden,
-        showSuggestions: !suggestedAppsHidden,
-      });
-    });
+    frame.listen(
+      'remote/request_settings',
+      async () => {
+        const isDockHidden = await storage.get('LAUNCHER_HIDDEN');
+        const suggestedAppsHidden = await storage.get('SUGGESTED_APPS_HIDDEN');
+        frame.send(SidepanelFrame.ElementId.FRAME, 'remote/resolved_settings', {
+          showDock: !isDockHidden,
+          showSuggestions: !suggestedAppsHidden,
+        });
+      },
+      frameSource,
+    );
 
-    frame.listen('remote/update_settings', async (payload) => {
-      await storage.set('LAUNCHER_HIDDEN', !payload.showDock);
-      await storage.set('SUGGESTED_APPS_HIDDEN', !payload.showSuggestions);
-    });
+    frame.listen(
+      'remote/update_settings',
+      async (payload) => {
+        await storage.set('LAUNCHER_HIDDEN', !payload.showDock);
+        await storage.set('SUGGESTED_APPS_HIDDEN', !payload.showSuggestions);
+      },
+      frameSource,
+    );
 
     // Handle logout
-    frame.listen('remote/logout', async () => {
-      await auth.logout();
-      window.close();
-    });
+    frame.listen(
+      'remote/logout',
+      async () => {
+        await auth.logout();
+        window.close();
+      },
+      frameSource,
+    );
 
     // Forward event to runtime to reload apps
-    frame.listen('remote/reload_apps', () => {
-      runtime.send('remote/reload_apps', undefined);
-    });
+    frame.listen(
+      'remote/reload_apps',
+      () => {
+        runtime.send('remote/reload_apps', undefined);
+      },
+      frameSource,
+    );
 
     // Listen for auth token changes
     storage.onChange('AUTH_TOKEN', async (token) => {
@@ -203,36 +242,48 @@ export class SidepanelFrame extends Frame {
     });
 
     // Listen for passthrough cache events
-    frame.listen('remote/store_cached_value', async ({ key, value }) => {
-      await chrome.storage.local.set({
-        [`${StorageKeys.REMOTE_CACHE_PREFIX}_${key}`]: value,
-      });
-    });
-    frame.listen('remote/remove_cached_value', async ({ key }) => {
-      await chrome.storage.local.remove(
-        `${StorageKeys.REMOTE_CACHE_PREFIX}_${key}`,
-      );
-    });
-    frame.listen('remote/request_cache', async () => {
-      // Load the full cache
-      const result = await chrome.storage.local.get();
+    frame.listen(
+      'remote/store_cached_value',
+      async ({ key, value }) => {
+        await chrome.storage.local.set({
+          [`${StorageKeys.REMOTE_CACHE_PREFIX}_${key}`]: value,
+        });
+      },
+      frameSource,
+    );
+    frame.listen(
+      'remote/remove_cached_value',
+      async ({ key }) => {
+        await chrome.storage.local.remove(
+          `${StorageKeys.REMOTE_CACHE_PREFIX}_${key}`,
+        );
+      },
+      frameSource,
+    );
+    frame.listen(
+      'remote/request_cache',
+      async () => {
+        // Load the full cache
+        const result = await chrome.storage.local.get();
 
-      // Filter down into only prefixed keys
-      const resolvedResult = Object.keys(result).reduce(
-        (acc: { [index: string]: any }, cur) => {
-          if (cur.startsWith(StorageKeys.REMOTE_CACHE_PREFIX)) {
-            acc[cur.replace(`${StorageKeys.REMOTE_CACHE_PREFIX}_`, '')] =
-              result[cur];
-          }
-          return acc;
-        },
-        {},
-      );
+        // Filter down into only prefixed keys
+        const resolvedResult = Object.keys(result).reduce(
+          (acc: { [index: string]: any }, cur) => {
+            if (cur.startsWith(StorageKeys.REMOTE_CACHE_PREFIX)) {
+              acc[cur.replace(`${StorageKeys.REMOTE_CACHE_PREFIX}_`, '')] =
+                result[cur];
+            }
+            return acc;
+          },
+          {},
+        );
 
-      frame.send(SidepanelFrame.ElementId.FRAME, 'remote/resolved_cache', {
-        cache: resolvedResult,
-      });
-    });
+        frame.send(SidepanelFrame.ElementId.FRAME, 'remote/resolved_cache', {
+          cache: resolvedResult,
+        });
+      },
+      frameSource,
+    );
   }
 
   protected onFrameLoad(): void {

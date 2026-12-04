@@ -1,4 +1,7 @@
+import { RootUrl } from '../constants';
 import { Events } from '../../shared/types/events';
+
+const allowedOrigin = new URL(RootUrl).origin;
 
 type Handler<T> = (
   payload: T,
@@ -52,12 +55,27 @@ export const frame = {
         _MindStudioEvent: `@@mindstudio/${type}`,
         payload,
       },
-      '*',
+      allowedOrigin,
     );
   },
 
-  listen<K extends keyof Events>(type: K, handler: Handler<Events[K]>) {
+  listen<K extends keyof Events>(
+    type: K,
+    handler: Handler<Events[K]>,
+    expectedSource?: () => MessageEventSource | null,
+  ) {
     const listener = (event: MessageEvent) => {
+      if (event.origin !== allowedOrigin) {
+        return;
+      }
+
+      if (expectedSource) {
+        const source = expectedSource();
+        if (!source || event.source !== source) {
+          return;
+        }
+      }
+
       const { data } = event;
       if (data?._MindStudioEvent === `@@mindstudio/${type}`) {
         handler(data.payload);
