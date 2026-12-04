@@ -33,7 +33,10 @@ function initializeStorageListener() {
 }
 
 // Setup frame listener immediately if we're in the login window
-if (window.location.pathname === '/extension/thank-you') {
+if (
+  window.location.origin === new URL(RootUrl).origin &&
+  window.location.pathname === '/extension/thank-you'
+) {
   frame.listen(
     'auth/login_completed',
     async ({ token, currentOrganizationId }) => {
@@ -45,6 +48,7 @@ if (window.location.pathname === '/extension/thank-you') {
       storage.set('AUTH_TOKEN', token);
       await storage.set('SELECTED_ORGANIZATION', currentOrganizationId);
     },
+    () => window,
   );
 }
 
